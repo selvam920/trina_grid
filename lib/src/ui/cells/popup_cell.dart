@@ -107,7 +107,8 @@ mixin PopupCellState<T extends PopupCell> on State<T>
     widget.stateManager.setEditing(false);
 
     final config = widget.stateManager.configuration;
-    final shouldMove = config.enterKeyAction.isEditingAndMoveDown ||
+    final shouldMove =
+        config.enterKeyAction.isEditingAndMoveDown ||
         config.enterKeyAction.isEditingAndMoveRight ||
         config.enterKeyAction.isEditingAndMoveUp ||
         config.enterKeyAction.isEditingAndMoveLeft;
@@ -119,7 +120,9 @@ mixin PopupCellState<T extends PopupCell> on State<T>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.stateManager.keepFocus) {
+    // Same guard as the text / dropdown cells: only while the grid's scope
+    // holds focus, so a dialog or picker opened over the grid keeps its own.
+    if (widget.stateManager.keepFocus && FocusScope.of(context).hasFocus) {
       textFocus.requestFocus();
     }
     final customRenderer =
