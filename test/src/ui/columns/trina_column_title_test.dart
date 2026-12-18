@@ -13,6 +13,18 @@ void main() {
     'ColumnTitleSortableGesture',
   );
 
+  final columnDragFeedbackFinder = find.byKey(
+    const ValueKey<String>('ColumnTitleDragFeedback'),
+  );
+
+  Finder heldColumnMarkFinder() => find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).color ==
+            stateManager.style.dragTargetColumnColor,
+  );
+
   final columnTitleDraggableFinder = find.byType(
     TestHelperUtil.typeOf<Draggable<TrinaColumn>>(),
   );
@@ -409,6 +421,255 @@ void main() {
       },
     );
     testWidgets(
+      'When dragging over another column, columns should be moved before the drop.',
+      (tester) async {
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('col1')),
+        );
+        await gesture.moveBy(const Offset(125, 0));
+        await gesture.moveBy(const Offset(125, 0));
+        await tester.pump();
+
+        expect(stateManager.columns.map((e) => e.field).toList(), [
+          'col2',
+          'col1',
+        ]);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+    testWidgets(
+      'When a narrow column is dragged over a wider one, '
+      'columns should be moved only once the pointer passes the middle of the wider one.',
+      (tester) async {
+        columns[0].width = 100;
+        columns[1].width = 300;
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        List<String> fields() =>
+            stateManager.columns.map((e) => e.field).toList();
+
+        final gesture = await tester.startGesture(const Offset(50, 20));
+        await gesture.moveTo(const Offset(150, 20));
+        await gesture.moveTo(const Offset(240, 20));
+        await tester.pump();
+
+        expect(fields(), ['col1', 'col2']);
+
+        await gesture.moveTo(const Offset(260, 20));
+        await tester.pump();
+
+        expect(fields(), ['col2', 'col1']);
+
+        await gesture.moveTo(const Offset(250, 20));
+        await gesture.moveTo(const Offset(240, 20));
+        await tester.pump();
+
+        expect(fields(), ['col2', 'col1']);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+    testWidgets(
+      'When columns are moved, they should glide to their new place and then rest.',
+      (tester) async {
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        stateManager.moveColumn(column: columns[0], targetColumn: columns[1]);
+        await tester.pump();
+
+        expect(tester.hasRunningAnimations, isTrue);
+
+        // The glide is timed from its first frame.
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.hasRunningAnimations, isFalse);
+      },
+    );
+    testWidgets('When a column is resized, columns should not glide.', (
+      tester,
+    ) async {
+      await buildGrid(tester, columns: columns, rows: rows);
+
+      stateManager.resizeColumn(stateManager.columns.first, 40);
+      await tester.pump();
+
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+    testWidgets(
+      'When dragging a column, nothing should be lifted above the grid.',
+      (tester) async {
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('col1')),
+        );
+        await gesture.moveBy(const Offset(30, 0));
+        await gesture.moveBy(const Offset(30, 0));
+        await tester.pump();
+
+        expect(tester.getSize(columnDragFeedbackFinder), Size.zero);
+        expect(find.text('col1'), findsOneWidget);
+        expect(heldColumnMarkFinder(), findsOneWidget);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+    testWidgets(
+      'When the pointer is over another column or its context menu icon '
+      'during a drag, the dragged column should stay marked.',
+      (tester) async {
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('col1')),
+        );
+        await gesture.moveBy(const Offset(30, 0));
+        await gesture.moveTo(
+          tester.getCenter(find.byType(TrinaGridColumnIcon).first),
+        );
+        await tester.pump();
+
+        expect(heldColumnMarkFinder(), findsOneWidget);
+        expect(stateManager.dragColumn?.field, 'col1');
+
+        await gesture.moveTo(tester.getTopLeft(find.text('col2')));
+        await tester.pump();
+
+        expect(heldColumnMarkFinder(), findsOneWidget);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(heldColumnMarkFinder(), findsNothing);
+        expect(stateManager.dragColumn, isNull);
+      },
+    );
+    testWidgets(
+      'When a column is dragged across columns of different widths and back, '
+      'it should never step against the pointer.',
+      (tester) async {
+        final columns = [
+          for (final MapEntry(key: field, value: width) in {
+            'a': 100.0,
+            'b': 300.0,
+            'c': 80.0,
+            'd': 200.0,
+          }.entries)
+            TrinaColumn(
+              title: field,
+              field: field,
+              width: width,
+              type: TrinaColumnType.text(),
+            ),
+        ];
+        await buildGrid(tester, columns: columns, rows: []);
+        // The grid reorders the list it was given, so keep the column itself.
+        final dragged = columns[0];
+        int index() => stateManager.columns.indexOf(dragged);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('a')),
+        );
+
+        for (final direction in [1, -1]) {
+          for (var step = 0; step < 100; step += 1) {
+            final before = index();
+
+            await gesture.moveBy(Offset(7.0 * direction, 0));
+            await tester.pump(const Duration(milliseconds: 16));
+
+            expect((index() - before) * direction, greaterThanOrEqualTo(0));
+          }
+
+          expect(index(), direction == 1 ? columns.length - 1 : 0);
+        }
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+    testWidgets(
+      'When the pointer leaves the header row during a drag, columns should still be moved.',
+      (tester) async {
+        await buildGrid(tester, columns: columns, rows: rows);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('col1')),
+        );
+        await gesture.moveBy(const Offset(125, 100));
+        await gesture.moveBy(const Offset(125, 100));
+        await tester.pump();
+
+        expect(stateManager.columns.map((e) => e.field).toList(), [
+          'col2',
+          'col1',
+        ]);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+    testWidgets(
+      'When a column is dragged onto a frozen column and back off it, '
+      'it should be frozen and unfrozen during the drag.',
+      (tester) async {
+        final columns = [
+          for (final field in ['a', 'b', 'c', 'd'])
+            TrinaColumn(
+              title: field,
+              field: field,
+              width: 150,
+              type: TrinaColumnType.text(),
+              frozen: field == 'a'
+                  ? TrinaColumnFrozen.start
+                  : TrinaColumnFrozen.none,
+            ),
+        ];
+        await buildGrid(tester, columns: columns, rows: []);
+
+        List<String> fields() =>
+            stateManager.columns.map((e) => e.field).toList();
+        TrinaColumnFrozen frozenOf(String field) =>
+            stateManager.refColumns.firstWhere((c) => c.field == field).frozen;
+
+        Future<void> moveInSteps(TestGesture gesture, double dx) async {
+          for (var moved = 0.0; moved < dx.abs(); moved += 7) {
+            await gesture.moveBy(Offset(7.0 * dx.sign, 0));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('b')),
+        );
+
+        await moveInSteps(gesture, -120);
+
+        expect(fields(), ['b', 'a', 'c', 'd']);
+        expect(frozenOf('b'), TrinaColumnFrozen.start);
+        expect(stateManager.dragColumn?.field, 'b');
+
+        await moveInSteps(gesture, 330);
+
+        expect(fields(), ['a', 'c', 'b', 'd']);
+        expect(frozenOf('b'), TrinaColumnFrozen.none);
+        expect(frozenOf('a'), TrinaColumnFrozen.start);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(fields(), ['a', 'c', 'b', 'd']);
+        expect(stateManager.dragColumn, isNull);
+      },
+    );
+    testWidgets(
       'When dragging and dropping to the same column, moveColumn should not be called.',
       (tester) async {
         await buildGrid(tester, columns: columns, rows: rows);
@@ -674,9 +935,7 @@ void main() {
         // Manually drive the gesture so we can inspect the widget tree
         // mid-drag. Releasing the pointer would tear down any Draggable
         // feedback before we could observe it.
-        final gesture = await tester.startGesture(
-          tester.getCenter(iconFinder),
-        );
+        final gesture = await tester.startGesture(tester.getCenter(iconFinder));
         // kTouchSlop is 18 px; move well past it so any pan recognizer
         // (including the parent Draggable) would have claimed by now.
         for (var i = 0; i < 20; i++) {
@@ -685,8 +944,8 @@ void main() {
         }
 
         // If column-reorder erroneously kicked in, the Draggable would
-        // mount its feedback (TrinaShadowContainer) into the overlay.
-        expect(find.byType(TrinaShadowContainer), findsNothing);
+        // mount its feedback into the overlay.
+        expect(columnDragFeedbackFinder, findsNothing);
 
         await gesture.up();
         await tester.pumpAndSettle();

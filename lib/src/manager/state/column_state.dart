@@ -77,7 +77,7 @@ abstract class IColumnState {
   ///
   /// [sortAscending], [sortDescending], [sortBySortIdx] also sort the column,
   /// but do not call the [TrinaGrid.onSorted] callback.
-  void toggleSortColumn(TrinaColumn column);
+  void toggleSortColumn(TrinaColumn column, {bool? multiSort});
 
   /// Index of [column] in [columns]
   ///
@@ -93,6 +93,12 @@ abstract class IColumnState {
   void insertColumns(int columnIdx, List<TrinaColumn> columns);
 
   void removeColumns(List<TrinaColumn> columns);
+
+  /// The column whose title is being dragged to change the column order,
+  /// or null when no column is dragged.
+  TrinaColumn? get dragColumn;
+
+  void setDragColumn(TrinaColumn? column, {bool notify = true});
 
   /// Move [column] position to [targetColumn].
   ///
@@ -117,11 +123,23 @@ abstract class IColumnState {
   /// Hide or show the [columns] with [hide] value.
   void hideColumns(List<TrinaColumn> columns, bool hide, {bool notify = true});
 
-  void sortAscending(TrinaColumn column, {bool notify = true});
+  void sortAscending(
+    TrinaColumn column, {
+    bool notify = true,
+    bool append = false,
+  });
 
-  void sortDescending(TrinaColumn column, {bool notify = true});
+  void sortDescending(
+    TrinaColumn column, {
+    bool notify = true,
+    bool append = false,
+  });
 
   void sortBySortIdx(TrinaColumn column, {bool notify = true});
+
+  void clearSorting({bool notify = true});
+
+  List<TrinaColumn> get sortedColumns;
 
   void showSetColumnsPopup(BuildContext context);
 
@@ -144,6 +162,22 @@ abstract class IColumnState {
 }
 
 mixin ColumnState implements ITrinaGridState {
+  TrinaColumn? _dragColumn;
+
+  @override
+  TrinaColumn? get dragColumn => _dragColumn;
+
+  @override
+  void setDragColumn(TrinaColumn? column, {bool notify = true}) {
+    if (_dragColumn == column) {
+      return;
+    }
+
+    _dragColumn = column;
+
+    notifyListeners(notify, setDragColumn.hashCode);
+  }
+
   @override
   List<TrinaColumn> get columns => List.from(refColumns, growable: false);
 
@@ -299,13 +333,8 @@ mixin ColumnState implements ITrinaGridState {
 
   @override
   TrinaColumn? get getSortedColumn {
-    for (final column in refColumns) {
-      if (column.sort.isNone == false) {
-        return column;
-      }
-    }
-
-    return null;
+    final sorted = sortedColumns;
+    return sorted.isNotEmpty ? sorted.first : null;
   }
 
   @override
@@ -345,13 +374,17 @@ mixin ColumnState implements ITrinaGridState {
   }
 
   @override
-  void toggleSortColumn(TrinaColumn column) {
+  void toggleSortColumn(TrinaColumn column, {bool? multiSort}) {
     final oldSort = column.sort;
+    final isMulti =
+        multiSort ??
+        (configuration.enableMultiColumnSort &&
+            (keyPressed.shift || keyPressed.ctrl));
 
     if (column.sort.isNone) {
-      sortAscending(column, notify: false);
+      sortAscending(column, append: isMulti, notify: false);
     } else if (column.sort.isAscending) {
-      sortDescending(column, notify: false);
+      sortDescending(column, append: isMulti, notify: false);
     } else {
       sortBySortIdx(column, notify: false);
     }
@@ -386,6 +419,15 @@ mixin ColumnState implements ITrinaGridState {
     }
 
     _updateLimitedFrozenColumns(columns);
+
+    for (final col in columns) {
+      if (!col.sort.isNone && col.sortPriority == 0) {
+        final maxPriority = refColumns.originalList
+            .map((c) => c.sortPriority)
+            .fold<int>(0, math.max);
+        col.sortPriority = maxPriority + 1;
+      }
+    }
 
     if (columnIdx >= refColumns.originalLength) {
       refColumns.addAll(columns);
@@ -576,13 +618,17 @@ mixin ColumnState implements ITrinaGridState {
 
     // Get size after rendering virtually
     // https://stackoverflow.com/questions/54351655/flutter-textfield-width-should-match-width-of-contained-text
+    // The titles and cells are drawn with Text widgets, which apply the ambient
+    // text scale, so measure with it too.
+    final textScaler = MediaQuery.textScalerOf(context);
     final titleTextWidth = _visualTextWidth(
       column.title,
       style.columnTextStyle,
+      textScaler,
     );
-    final maxValueTextWidth = _visualTextWidth(maxValue, style.cellTextStyle);
-
-    // todo : Handle (renderer) width
+    final maxValueTextWidth = column.measureWidth != null
+        ? _autoFitMeasureWidth(column, textScaler, fallback: maxValue)
+        : _visualTextWidth(maxValue, style.cellTextStyle, textScaler);
 
     final calculatedTileWidth =
         titleTextWidth -
@@ -610,13 +656,42 @@ mixin ColumnState implements ITrinaGridState {
     resizeColumn(column, math.max(calculatedTileWidth, calculatedCellWidth));
   }
 
-  double _visualTextWidth(String text, TextStyle style) {
+  double _visualTextWidth(String text, TextStyle style, TextScaler textScaler) {
     if (text.isEmpty) return 0;
     final painter = TextPainter(
       text: TextSpan(style: style, text: text),
       textDirection: isRTL ? TextDirection.rtl : TextDirection.ltr,
+      textScaler: textScaler,
     )..layout();
     return painter.width;
+  }
+
+  /// Calls [TrinaColumn.measureWidth] for [autoFitColumn], falling back to the
+  /// widest value as text when the callback returns something unusable.
+  double _autoFitMeasureWidth(
+    TrinaColumn column,
+    TextScaler textScaler, {
+    required String fallback,
+  }) {
+    final width = column.measureWidth!(
+      TrinaColumnMeasureContext(
+        column: column,
+        rows: refRows,
+        stateManager: this as TrinaGridStateManager,
+        measureText: (text, {TextStyle? style}) => _visualTextWidth(
+          text,
+          style ?? this.style.cellTextStyle,
+          textScaler,
+        ),
+      ),
+    );
+    assert(
+      width.isFinite && width >= 0,
+      'measureWidth must return a finite width >= 0, got $width',
+    );
+    return width.isFinite
+        ? math.max(0, width)
+        : _visualTextWidth(fallback, style.cellTextStyle, textScaler);
   }
 
   @override
@@ -661,74 +736,206 @@ mixin ColumnState implements ITrinaGridState {
   }
 
   @override
-  void sortAscending(TrinaColumn column, {bool notify = true}) {
-    _updateBeforeColumnSort();
+  List<TrinaColumn> get sortedColumns =>
+      refColumns.originalList.where((c) => !c.sort.isNone).toList()
+        ..sort((a, b) => a.sortPriority.compareTo(b.sortPriority));
 
-    column.sort = TrinaColumnSort.ascending;
+  int _compareSortIdx(TrinaRow a, TrinaRow b) {
+    return a.sortIdx.compareTo(b.sortIdx);
+  }
 
+  void _applyCompoundSort({TrinaColumn? primaryColumn}) {
     if (sortOnlyEvent) return;
 
-    compare(a, b) => column.type.compare(
-      a.cells[column.field]!.valueForSorting,
-      b.cells[column.field]!.valueForSorting,
-    );
+    final sorts = sortedColumns;
+    final targetColumn =
+        primaryColumn ??
+        (sorts.isNotEmpty
+            ? sorts.first
+            : (refColumns.originalList.isNotEmpty
+                  ? refColumns.originalList.first
+                  : null));
 
-    if (enabledRowGroups) {
-      sortRowGroup(column: column, compare: compare);
+    int Function(TrinaRow, TrinaRow) compare;
+
+    if (sorts.isEmpty) {
+      compare = _compareSortIdx;
+    } else if (sorts.length == 1) {
+      final col = sorts.first;
+      final field = col.field;
+      final type = col.type;
+      final isAscending = col.sort.isAscending;
+
+      if (isAscending) {
+        compare = (TrinaRow a, TrinaRow b) {
+          final cellA = a.cells[field];
+          final cellB = b.cells[field];
+          if (cellA == null || cellB == null) {
+            if (cellA == null && cellB == null) {
+              return a.sortIdx.compareTo(b.sortIdx);
+            }
+            return cellA == null ? -1 : 1;
+          }
+          final cmp = type.compare(
+            cellA.valueForSorting,
+            cellB.valueForSorting,
+          );
+          return cmp != 0 ? cmp : a.sortIdx.compareTo(b.sortIdx);
+        };
+      } else {
+        compare = (TrinaRow a, TrinaRow b) {
+          final cellA = a.cells[field];
+          final cellB = b.cells[field];
+          if (cellA == null || cellB == null) {
+            if (cellA == null && cellB == null) {
+              return a.sortIdx.compareTo(b.sortIdx);
+            }
+            return cellA == null ? -1 : 1;
+          }
+          final cmp = type.compare(
+            cellB.valueForSorting,
+            cellA.valueForSorting,
+          );
+          return cmp != 0 ? cmp : a.sortIdx.compareTo(b.sortIdx);
+        };
+      }
+    } else {
+      final criteria = sorts
+          .map(
+            (c) =>
+                (field: c.field, type: c.type, isAscending: c.sort.isAscending),
+          )
+          .toList(growable: false);
+
+      compare = (TrinaRow a, TrinaRow b) {
+        for (int i = 0; i < criteria.length; i++) {
+          final c = criteria[i];
+          final cellA = a.cells[c.field];
+          final cellB = b.cells[c.field];
+          if (cellA == null || cellB == null) {
+            if (cellA == null && cellB == null) continue;
+            return cellA == null ? -1 : 1;
+          }
+          final cmp = c.isAscending
+              ? c.type.compare(cellA.valueForSorting, cellB.valueForSorting)
+              : c.type.compare(cellB.valueForSorting, cellA.valueForSorting);
+          if (cmp != 0) return cmp;
+        }
+        return a.sortIdx.compareTo(b.sortIdx);
+      };
+    }
+
+    if (enabledRowGroups && targetColumn != null) {
+      sortRowGroup(column: targetColumn, compare: compare);
     } else {
       refRows.sort(compare);
     }
+  }
+
+  @override
+  void sortAscending(
+    TrinaColumn column, {
+    bool notify = true,
+    bool append = false,
+  }) {
+    clearCurrentCell(notify: false);
+    clearCurrentSelecting(notify: false);
+
+    if (!append) {
+      for (var col in refColumns.originalList) {
+        if (col.field != column.field) {
+          col.sort = TrinaColumnSort.none;
+          col.sortPriority = 0;
+        }
+      }
+      column.sortPriority = 1;
+    } else if (column.sortPriority == 0) {
+      final maxPriority = refColumns.originalList
+          .map((c) => c.sortPriority)
+          .fold<int>(0, math.max);
+      column.sortPriority = maxPriority + 1;
+    }
+
+    column.sort = TrinaColumnSort.ascending;
+
+    _applyCompoundSort(primaryColumn: column);
 
     notifyListeners(notify, sortAscending.hashCode);
   }
 
   @override
-  void sortDescending(TrinaColumn column, {bool notify = true}) {
-    _updateBeforeColumnSort();
+  void sortDescending(
+    TrinaColumn column, {
+    bool notify = true,
+    bool append = false,
+  }) {
+    clearCurrentCell(notify: false);
+    clearCurrentSelecting(notify: false);
+
+    if (!append) {
+      for (var col in refColumns.originalList) {
+        if (col.field != column.field) {
+          col.sort = TrinaColumnSort.none;
+          col.sortPriority = 0;
+        }
+      }
+      column.sortPriority = 1;
+    } else if (column.sortPriority == 0) {
+      final maxPriority = refColumns.originalList
+          .map((c) => c.sortPriority)
+          .fold<int>(0, math.max);
+      column.sortPriority = maxPriority + 1;
+    }
 
     column.sort = TrinaColumnSort.descending;
 
-    if (sortOnlyEvent) return;
-
-    compare(b, a) => column.type.compare(
-      a.cells[column.field]!.valueForSorting,
-      b.cells[column.field]!.valueForSorting,
-    );
-
-    if (enabledRowGroups) {
-      sortRowGroup(column: column, compare: compare);
-    } else {
-      refRows.sort(compare);
-    }
+    _applyCompoundSort(primaryColumn: column);
 
     notifyListeners(notify, sortDescending.hashCode);
   }
 
   @override
   void sortBySortIdx(TrinaColumn column, {bool notify = true}) {
-    _updateBeforeColumnSort();
+    clearCurrentCell(notify: false);
+    clearCurrentSelecting(notify: false);
 
-    if (sortOnlyEvent) return;
+    column.sort = TrinaColumnSort.none;
+    column.sortPriority = 0;
 
-    int compare(a, b) {
-      if (a.sortIdx == null || b.sortIdx == null) {
-        if (a.sortIdx == null && b.sortIdx == null) {
-          return 0;
-        }
-
-        return a.sortIdx == null ? -1 : 1;
-      }
-
-      return a.sortIdx!.compareTo(b.sortIdx!);
+    final remaining = sortedColumns;
+    for (int i = 0; i < remaining.length; i++) {
+      remaining[i].sortPriority = i + 1;
     }
 
-    if (enabledRowGroups) {
-      sortRowGroup(column: column, compare: compare);
-    } else {
-      refRows.sort(compare);
-    }
+    _applyCompoundSort(primaryColumn: column);
 
     notifyListeners(notify, sortBySortIdx.hashCode);
+  }
+
+  @override
+  void clearSorting({bool notify = true}) {
+    clearCurrentCell(notify: false);
+    clearCurrentSelecting(notify: false);
+
+    for (var col in refColumns.originalList) {
+      col.sort = TrinaColumnSort.none;
+      col.sortPriority = 0;
+    }
+
+    _applyCompoundSort();
+
+    if (sortOnlyEvent) {
+      eventManager?.addEvent(
+        TrinaGridChangeColumnSortEvent(
+          column: refColumns.originalList.isNotEmpty
+              ? refColumns.originalList.first
+              : TrinaColumn(title: '', field: '', type: TrinaColumnType.text()),
+          oldSort: TrinaColumnSort.none,
+        ),
+      );
+    }
+
+    notifyListeners(notify, clearSorting.hashCode);
   }
 
   @override
@@ -853,17 +1060,6 @@ mixin ColumnState implements ITrinaGridState {
     }
 
     return !enoughFrozenColumnsWidth(maxWidth! - offsetWidth);
-  }
-
-  void _updateBeforeColumnSort() {
-    clearCurrentCell(notify: false);
-
-    clearCurrentSelecting(notify: false);
-
-    // Reset column sort to none.
-    for (var i = 0; i < refColumns.originalList.length; i += 1) {
-      refColumns.originalList[i].sort = TrinaColumnSort.none;
-    }
   }
 
   List<int> _findIndexOfColumns(List<TrinaColumn> findColumns) {

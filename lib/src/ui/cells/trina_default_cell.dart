@@ -579,7 +579,10 @@ class _DefaultCellWidgetState extends State<_DefaultCellWidget> {
                 : null,
           ),
       overflow: TextOverflow.ellipsis,
-      textAlign: widget.column.textAlign.value,
+      textAlign: widget.column.textAlign.resolve(
+        widget.stateManager.textDirection,
+      ),
+      textDirection: widget.column.textDirection,
     );
   }
 }

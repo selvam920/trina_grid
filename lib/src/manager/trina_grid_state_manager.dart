@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,6 +126,27 @@ class TrinaGridStateChangeNotifier extends TrinaChangeNotifier
       setCustomLoadingWidget(customLoadingWidget);
     }
     _initialize();
+  }
+
+  bool _isDisposed = false;
+
+  @override
+  void notifyResizingListeners() {
+    // resizingChangeNotifier is disposed with the grid, a late layout pass
+    // must not notify it.
+    if (_isDisposed) return;
+
+    super.notifyResizingListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    resizingChangeNotifier.dispose();
+    if (_reachedEndListener != null) {
+      scroll.vertical?.removeOffsetChangedListener(_reachedEndListener!);
+    }
+    super.dispose();
   }
 
   final double? rowsCacheExtent;
@@ -290,15 +312,18 @@ class TrinaGridStateChangeNotifier extends TrinaChangeNotifier
     notifyListeners(notify, revertChanges.hashCode);
   }
 
-  @override
-  void dispose() {
-    if (_reachedEndListener != null) {
-      scroll.vertical?.removeOffsetChangedListener(_reachedEndListener!);
-    }
-    super.dispose();
-  }
-
   void _initialize() {
+    // Columns sorted in their constructors without a sortPriority are ranked
+    // in column order, after the ones that set it.
+    final sorted = refColumns.originalList.where((c) => !c.sort.isNone);
+    int nextPriority =
+        sorted.fold<int>(0, (max, c) => math.max(max, c.sortPriority)) + 1;
+    for (final column in sorted) {
+      if (column.sortPriority == 0) {
+        column.sortPriority = nextPriority++;
+      }
+    }
+
     TrinaGridStateManager.initializeRows(
       refColumns.originalList,
       refRows.originalList,

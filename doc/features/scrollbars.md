@@ -89,6 +89,10 @@ much space that is:
 | `effectiveThickness` | Total cross axis space a scrollbar occupies: `thickness` plus 2px of padding on each side. This is the height of the horizontal scrollbar strip and the width of the vertical scrollbar overlay. |
 | `verticalScrollBarReservedWidth` | The trailing width reserved for the vertical scrollbar, or `0` when `showVertical` is `false`. |
 
+The column headers, the rows and the column footers all reserve the same trailing band, so they share
+one scroll extent and stay aligned when scrolled to the end. No column is drawn in that band, so set
+`TrinaGridStyleConfig.columnBackgroundColor` to fill it, and the rest of the header, with your header color.
+
 Increasing `thickness` therefore also increases the space the grid reserves. Use these getters
 instead of hardcoding the padding if you build custom layouts around the grid.
 
@@ -443,6 +447,22 @@ TrinaGrid(
   scrollPhysics: const ClampingScrollPhysics(),
 )
 ```
+
+## Initial Scroll Position
+
+To open the grid at a given scroll position, pass `initialVerticalScrollOffset` and `initialHorizontalScrollOffset` (logical pixels). The offsets apply from the first frame, so there is no visible jump, which makes them a good fit for restoring the position when the grid is rebuilt:
+
+```dart
+TrinaGrid(
+  columns: columns,
+  rows: rows,
+  initialVerticalScrollOffset: savedVerticalOffset,
+  initialHorizontalScrollOffset: savedHorizontalOffset,
+  onLoaded: (event) => stateManager = event.stateManager,
+)
+```
+
+Save the current offsets with `stateManager.scroll.bodyRowsVertical?.offset` and `stateManager.scroll.bodyRowsHorizontal?.offset`. An offset past the end of the content settles back to the end. The offsets are only read when the grid is created; to scroll an existing grid, use the scroll controllers on `stateManager.scroll`.
 
 ## Best Practices
 

@@ -1,6 +1,6 @@
 name: trina_grid
 description: A data grid that can be controlled by the keyboard on desktop and web. Of course, it works well on Android and IOS. (DataGrid, DataTable, Data Grid, Data Table, Sticky)
-version: 2.3.0
+version: 2.4.0
 repository: https://github.com/doonfrs/trina_grid
 issue_tracker: https://github.com/doonfrs/trina_grid/issues
 
@@ -33,13 +33,15 @@ dependencies:
   collection: ^1.19.1
   path: ^1.9.1
   pdf: ^3.11.3
-  shadcn_ui: ^0.55.0
+  shadcn_ui: '>=0.55.0 <0.58.0'
 
   material_ui: any
   cupertino_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Pinned by flutter_test, so any version resolves to the SDK's one.
+  leak_tracker_flutter_testing: any
   mockito: ^5.5.0
   build_runner: ^2.6.0
   flutter_lints: ^6.0.0

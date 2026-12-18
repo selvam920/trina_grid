@@ -40,6 +40,9 @@ TrinaGridConfiguration(
     cellHorizontalBorderWidth: 1.0,
     cellVerticalBorderWidth: 1.0,
     
+    // Column header background, across the full grid width
+    columnBackgroundColor: Colors.blue[50],
+
     // Text styles
     columnTextStyle: TextStyle(
       color: Colors.black,
@@ -68,6 +71,23 @@ TrinaGridConfiguration(
     // Even/odd row colors
     oddRowColor: Colors.grey[100],
     evenRowColor: Colors.white,
+  ),
+)
+```
+
+### Column Header Background
+
+`columnBackgroundColor` fills the whole column header area: behind the column titles, the column groups and the filter row, across the full width of the grid. Use it for a solid header bar instead of giving every column a `backgroundColor`. It also fills the parts no column paints:
+
+- the band at the end of the header reserved for the vertical scrollbar, so the header and the rows scroll to the same end (see [Scrollbars](../features/scrollbars.md));
+- the space after the last column when the columns are narrower than the grid.
+
+A column's own `backgroundColor`, a column group's `backgroundColor` and `filterHeaderColor` are drawn on top of it. It defaults to `null`, which leaves the header unfilled.
+
+```dart
+TrinaGridConfiguration(
+  style: TrinaGridStyleConfig(
+    columnBackgroundColor: Colors.blue[100],
   ),
 )
 ```
@@ -361,6 +381,21 @@ TrinaColumn(
   filterEnterKeyAction: TrinaGridEnterKeyAction.none,
 )
 ```
+
+### Text direction
+
+A column whose values read against the grid, such as phone numbers or codes in a right to left grid, can set the direction its text is read in. `textDirection` applies to the cells, also while editing, and `titleTextDirection` to the title. Only the reading order changes: `textAlign` and `titleTextAlign` still follow the direction of the grid, so the column keeps its side.
+
+```dart
+TrinaColumn(
+  title: 'Phone',
+  field: 'phone',
+  type: TrinaColumnType.text(),
+  textDirection: TextDirection.ltr,
+)
+```
+
+Cells drawn by a `renderer` and titles drawn by a `titleRenderer` are not affected.
 
 ## Row-Specific Configuration
 

@@ -13,6 +13,9 @@ typedef TrinaColumnFooterRenderer =
 typedef TrinaColumnTitleRenderer =
     Widget Function(TrinaColumnTitleRendererContext rendererContext);
 
+typedef TrinaColumnMeasureWidth =
+    double Function(TrinaColumnMeasureContext measureContext);
+
 /// It dynamically determines whether a cell is in the edit state.
 ///
 /// Once a static `readOnly` value is set,
@@ -81,6 +84,16 @@ class TrinaColumn {
   /// Text alignment in Title. (Left, Right, Center)
   TrinaColumnTextAlign titleTextAlign;
 
+  /// The direction the cell text is read in, for a column whose values read
+  /// against the grid, such as phone numbers or codes in a right to left grid.
+  ///
+  /// Only the reading order changes. [textAlign] still follows the direction
+  /// of the grid, so the column keeps its side. Null uses the grid direction.
+  TextDirection? textDirection;
+
+  /// The direction the title is read in. Works like [textDirection].
+  TextDirection? titleTextDirection;
+
   /// Freeze the column to the left and right.
   /// If the total width of the non-frozen column is 200 or less,
   /// it is processed to be unfreeze even if the frozen column is set.
@@ -88,6 +101,13 @@ class TrinaColumn {
 
   /// Set column sorting.
   TrinaColumnSort sort;
+
+  /// Priority in multi-column sorting, starting at 1.
+  ///
+  /// 0 means not ranked yet. When the grid loads, the columns that set [sort]
+  /// without a priority are numbered in column order, after the ones that
+  /// set it.
+  int sortPriority;
 
   /// Formatter for display of cell values.
   TrinaColumnValueFormatter? formatter;
@@ -127,6 +147,39 @@ class TrinaColumn {
   /// Consider wrapping a RepaintBoundary widget
   /// if you are defining custom cells with high paint cost.
   TrinaColumnRenderer? renderer;
+
+  /// Returns the width the widest cell of this column needs, excluding the
+  /// cell padding and any icons the grid adds around the cell.
+  ///
+  /// [TrinaAutoSizeMode.fitContent] and [TrinaGridStateManager.autoFitColumn]
+  /// measure a column by laying out its values as text, which cannot see what
+  /// a [renderer] draws. Set this when the renderer draws something wider or
+  /// narrower than the value, such as a chip, an icon next to the text or a
+  /// looked-up name. With it set, a renderer column is fitted like any other,
+  /// including taking [TrinaGridColumnSizeConfig.minFitContentWidth] as its
+  /// floor instead of [minWidth].
+  ///
+  /// The result is still widened to fit the column title and, when shown, the
+  /// filter field.
+  ///
+  /// ```dart
+  /// TrinaColumn(
+  ///   title: 'Status',
+  ///   field: 'status',
+  ///   type: TrinaColumnType.text(),
+  ///   renderer: (ctx) => StatusChip(ctx.cell.value),
+  ///   // The chip adds an 18px icon, a 4px gap and 16px of padding.
+  ///   measureWidth: (ctx) {
+  ///     double widest = 0;
+  ///     for (final row in ctx.rows) {
+  ///       final text = row.cells[ctx.column.field]!.value.toString();
+  ///       widest = math.max(widest, ctx.measureText(text));
+  ///     }
+  ///     return widest + 18 + 4 + 16;
+  ///   },
+  /// )
+  /// ```
+  TrinaColumnMeasureWidth? measureWidth;
 
   /// A callback that returns a widget
   /// for expressing aggregate values at the bottom.
@@ -312,14 +365,18 @@ class TrinaColumn {
     TrinaColumnCheckReadOnly? checkReadOnly,
     this.width = TrinaGridSettings.columnWidth,
     this.minWidth = TrinaGridSettings.minColumnWidth,
+    this.measureWidth,
     this.titlePadding,
     this.filterPadding,
     this.titleSpan,
     this.cellPadding,
     this.textAlign = TrinaColumnTextAlign.start,
     this.titleTextAlign = TrinaColumnTextAlign.start,
+    this.textDirection,
+    this.titleTextDirection,
     this.frozen = TrinaColumnFrozen.none,
     this.sort = TrinaColumnSort.none,
+    this.sortPriority = 0,
     this.formatter,
     this.applyFormatterInEditing = false,
     this.backgroundColor,
@@ -688,6 +745,30 @@ class TrinaColumnRendererContext {
   });
 }
 
+/// What [TrinaColumn.measureWidth] is given to work out a column's width.
+class TrinaColumnMeasureContext {
+  const TrinaColumnMeasureContext({
+    required this.column,
+    required this.rows,
+    required this.stateManager,
+    required this.measureText,
+  });
+
+  /// The column being measured.
+  final TrinaColumn column;
+
+  /// The loaded rows, which on a paginated grid is the current page.
+  final List<TrinaRow> rows;
+
+  /// The state manager of the grid, for example to read its configuration or
+  /// the style used to draw the cells.
+  final TrinaGridStateManager stateManager;
+
+  /// Returns the width of [text] laid out on one line with the grid's cell
+  /// text style, or [style] when given, and the ambient text scale.
+  final double Function(String text, {TextStyle? style}) measureText;
+}
+
 class TrinaColumnFooterRendererContext {
   final TrinaColumn column;
 
@@ -753,6 +834,19 @@ enum TrinaColumnTextAlign {
       case TrinaColumnTextAlign.end:
         return TextAlign.end;
     }
+  }
+
+  /// [value] with start and end turned into the side they mean in a grid
+  /// read in [direction], so the text keeps that side when it is itself read
+  /// the other way.
+  TextAlign resolve(TextDirection direction) {
+    final isLTR = direction == TextDirection.ltr;
+
+    return switch (this) {
+      TrinaColumnTextAlign.start => isLTR ? TextAlign.left : TextAlign.right,
+      TrinaColumnTextAlign.end => isLTR ? TextAlign.right : TextAlign.left,
+      _ => value,
+    };
   }
 
   AlignmentGeometry get alignmentValue {

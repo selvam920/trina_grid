@@ -191,6 +191,14 @@ class TrinaGridConfiguration {
   /// Default is true.
   final bool enableRestoreValueOnCancel;
 
+  /// Enable multi-column sorting when clicking column headers with Shift or Ctrl pressed.
+  ///
+  /// When true, Shift+Click or Ctrl+Click on a column header toggles sorting for that
+  /// column and appends it to the multi-column sort hierarchy instead of resetting other sorts.
+  ///
+  /// Default is false for backward compatibility.
+  final bool enableMultiColumnSort;
+
   const TrinaGridConfiguration({
     this.enableMoveHorizontalInEditing = false,
     this.enableAutoSelectFirstRow = true,
@@ -215,6 +223,7 @@ class TrinaGridConfiguration {
     this.copyPasteLineSeparator,
     this.rowWrapperIsConstantHeight = false,
     this.enableRestoreValueOnCancel = true,
+    this.enableMultiColumnSort = false,
   });
 
   const TrinaGridConfiguration.dark({
@@ -241,6 +250,7 @@ class TrinaGridConfiguration {
     this.copyPasteLineSeparator,
     this.rowWrapperIsConstantHeight = false,
     this.enableRestoreValueOnCancel = true,
+    this.enableMultiColumnSort = false,
   });
 
   /// Builds a configuration whose [style] is derived from the Material theme
@@ -277,6 +287,8 @@ class TrinaGridConfiguration {
   void updateLocale() {
     TrinaFilterTypeContains.name = localeText.filterContains;
     TrinaFilterTypeEquals.name = localeText.filterEquals;
+    TrinaFilterTypeNotEquals.name = localeText.filterNotEquals;
+    TrinaFilterTypeDoesNotContain.name = localeText.filterDoesNotContain;
     TrinaFilterTypeStartsWith.name = localeText.filterStartsWith;
     TrinaFilterTypeEndsWith.name = localeText.filterEndsWith;
     TrinaFilterTypeGreaterThan.name = localeText.filterGreaterThan;
@@ -284,6 +296,9 @@ class TrinaGridConfiguration {
         localeText.filterGreaterThanOrEqualTo;
     TrinaFilterTypeLessThan.name = localeText.filterLessThan;
     TrinaFilterTypeLessThanOrEqualTo.name = localeText.filterLessThanOrEqualTo;
+    TrinaFilterTypeIsEmpty.name = localeText.filterIsEmpty;
+    TrinaFilterTypeIsNotEmpty.name = localeText.filterIsNotEmpty;
+    TrinaFilterTypeRegex.name = localeText.filterRegex;
   }
 
   /// Fired when setConfiguration is called in [TrinaGridStateManager]'s constructor.
@@ -322,6 +337,7 @@ class TrinaGridConfiguration {
     String? copyPasteLineSeparator,
     bool? rowWrapperIsConstantHeight,
     bool? enableRestoreValueOnCancel,
+    bool? enableMultiColumnSort,
   }) {
     return TrinaGridConfiguration(
       enableMoveHorizontalInEditing:
@@ -353,6 +369,8 @@ class TrinaGridConfiguration {
           rowWrapperIsConstantHeight ?? this.rowWrapperIsConstantHeight,
       enableRestoreValueOnCancel:
           enableRestoreValueOnCancel ?? this.enableRestoreValueOnCancel,
+      enableMultiColumnSort:
+          enableMultiColumnSort ?? this.enableMultiColumnSort,
     );
   }
 
@@ -382,7 +400,8 @@ class TrinaGridConfiguration {
             copyPasteCellSeparator == other.copyPasteCellSeparator &&
             copyPasteLineSeparator == other.copyPasteLineSeparator &&
             rowWrapperIsConstantHeight == other.rowWrapperIsConstantHeight &&
-            enableRestoreValueOnCancel == other.enableRestoreValueOnCancel;
+            enableRestoreValueOnCancel == other.enableRestoreValueOnCancel &&
+            enableMultiColumnSort == other.enableMultiColumnSort;
   }
 
   @override
@@ -408,6 +427,7 @@ class TrinaGridConfiguration {
       copyPasteLineSeparator,
       rowWrapperIsConstantHeight,
       enableRestoreValueOnCancel,
+      enableMultiColumnSort,
     ),
   );
 }
@@ -1297,6 +1317,7 @@ class TrinaGridStyleConfig {
             filterHeaderColor == other.filterHeaderColor &&
             filterPopupHeaderColor == other.filterPopupHeaderColor &&
             filterHeaderIconColor == other.filterHeaderIconColor &&
+            columnBackgroundColor == other.columnBackgroundColor &&
             isDarkStyle == other.isDarkStyle;
   }
 
@@ -1371,6 +1392,7 @@ class TrinaGridStyleConfig {
     filterPopupHeaderColor,
     filterHeaderColor,
     filterHeaderIconColor,
+    columnBackgroundColor,
     isDarkStyle,
   ]);
 }
@@ -1493,7 +1515,12 @@ class TrinaGridScrollbarConfig {
   /// Color of the scrollbar track when hovered
   final Color? trackHoverColor;
 
-  /// Whether to show the scrollbar width in the column header
+  /// Whether the column auto sizing leaves room for the vertical scrollbar.
+  ///
+  /// When true, [TrinaAutoSizeMode] fits the columns to the grid width minus
+  /// [verticalScrollBarReservedWidth]. The header and body always reserve
+  /// that band at their end, so both scroll to the same end. To color the
+  /// band in the header, use [TrinaGridStyleConfig.columnBackgroundColor].
   final bool columnShowScrollWidth;
 
   /// Get effective thumb color
@@ -1957,12 +1984,17 @@ class TrinaGridLocaleText {
   final String filterAllColumns;
   final String filterContains;
   final String filterEquals;
+  final String filterNotEquals;
+  final String filterDoesNotContain;
   final String filterStartsWith;
   final String filterEndsWith;
   final String filterGreaterThan;
   final String filterGreaterThanOrEqualTo;
   final String filterLessThan;
   final String filterLessThanOrEqualTo;
+  final String filterIsEmpty;
+  final String filterIsNotEmpty;
+  final String filterRegex;
 
   // Filter dropdown modes (booleanSelect / multiSelect filter delegates)
   final String filterAll;
@@ -2041,12 +2073,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'All columns',
     this.filterContains = 'Contains',
     this.filterEquals = 'Equals',
+    this.filterNotEquals = 'Not equals',
+    this.filterDoesNotContain = 'Does not contain',
     this.filterStartsWith = 'Starts with',
     this.filterEndsWith = 'Ends with',
     this.filterGreaterThan = 'Greater than',
     this.filterGreaterThanOrEqualTo = 'Greater than or equal to',
     this.filterLessThan = 'Less than',
     this.filterLessThanOrEqualTo = 'Less than or equal to',
+    this.filterIsEmpty = 'Is Empty',
+    this.filterIsNotEmpty = 'Is Not Empty',
+    this.filterRegex = 'Regex',
     // Date popup
     this.sunday = 'Su',
     this.monday = 'Mo',
@@ -2108,12 +2145,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Toutes colonnes',
     this.filterContains = 'Contient',
     this.filterEquals = 'Egal',
+    this.filterNotEquals = 'Différent de',
+    this.filterDoesNotContain = 'Ne contient pas',
     this.filterStartsWith = 'Commence par',
     this.filterEndsWith = 'Termine par',
     this.filterGreaterThan = 'Supérieur à',
     this.filterGreaterThanOrEqualTo = 'Supérieur ou égal à',
     this.filterLessThan = 'Inférieur à',
     this.filterLessThanOrEqualTo = 'Inférieur ou égal à',
+    this.filterIsEmpty = 'Est vide',
+    this.filterIsNotEmpty = 'N\'est pas vide',
+    this.filterRegex = 'Expression régulière',
     // Date popup
     this.sunday = 'Di',
     this.monday = 'Lu',
@@ -2177,12 +2219,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = '全部列',
     this.filterContains = '包含',
     this.filterEquals = '等于',
+    this.filterNotEquals = '不等于',
+    this.filterDoesNotContain = '不包含',
     this.filterStartsWith = '开始于',
     this.filterEndsWith = '结束于',
     this.filterGreaterThan = '大于',
     this.filterGreaterThanOrEqualTo = '大于等于',
     this.filterLessThan = '小于',
     this.filterLessThanOrEqualTo = '小于等于',
+    this.filterIsEmpty = '为空',
+    this.filterIsNotEmpty = '不为空',
+    this.filterRegex = '正则表达式',
     // Date popup
     this.sunday = '日',
     this.monday = '一',
@@ -2243,12 +2290,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = '전체 컬럼',
     this.filterContains = '포함',
     this.filterEquals = '일치',
+    this.filterNotEquals = '일치하지 않음',
+    this.filterDoesNotContain = '포함하지 않음',
     this.filterStartsWith = '~로 시작',
     this.filterEndsWith = '~로 끝',
     this.filterGreaterThan = '~보다 큰',
     this.filterGreaterThanOrEqualTo = '~보다 크거나 같은',
     this.filterLessThan = '~보다 작은',
     this.filterLessThanOrEqualTo = '~보다 작거나 같은',
+    this.filterIsEmpty = '비어 있음',
+    this.filterIsNotEmpty = '비어 있지 않음',
+    this.filterRegex = '정규식',
     // Date popup
     this.sunday = '일',
     this.monday = '월',
@@ -2309,12 +2361,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Все колонки',
     this.filterContains = 'Содержит',
     this.filterEquals = 'Равно',
+    this.filterNotEquals = 'Не равно',
+    this.filterDoesNotContain = 'Не содержит',
     this.filterStartsWith = 'Начинается с',
     this.filterEndsWith = 'Заканчивается на',
     this.filterGreaterThan = 'Больше чем',
     this.filterGreaterThanOrEqualTo = 'Больше или равно',
     this.filterLessThan = 'Меньше чем',
     this.filterLessThanOrEqualTo = 'Меньше или равно',
+    this.filterIsEmpty = 'Пусто',
+    this.filterIsNotEmpty = 'Не пусто',
+    this.filterRegex = 'Регулярное выражение',
     // Date popup
     this.sunday = 'Вск',
     this.monday = 'Пн',
@@ -2376,12 +2433,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Všechny sloupce',
     this.filterContains = 'Obsahuje',
     this.filterEquals = 'Rovná se',
+    this.filterNotEquals = 'Nerovná se',
+    this.filterDoesNotContain = 'Neobsahuje',
     this.filterStartsWith = 'Začíná na',
     this.filterEndsWith = 'Končí na',
     this.filterGreaterThan = 'Větší než',
     this.filterGreaterThanOrEqualTo = 'Větší než nebo rovno',
     this.filterLessThan = 'Menší než',
     this.filterLessThanOrEqualTo = 'Menší než nebo rovno',
+    this.filterIsEmpty = 'Je prázdné',
+    this.filterIsNotEmpty = 'Není prázdné',
+    this.filterRegex = 'Regulární výraz',
     // Date popup
     this.sunday = 'Ne',
     this.monday = 'Po',
@@ -2443,12 +2505,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Todas as colunas',
     this.filterContains = 'Contenha',
     this.filterEquals = 'Igual',
+    this.filterNotEquals = 'Diferente',
+    this.filterDoesNotContain = 'Não contenha',
     this.filterStartsWith = 'Inicia com',
     this.filterEndsWith = 'Termina com',
     this.filterGreaterThan = 'Maior que',
     this.filterGreaterThanOrEqualTo = 'Maior ou igual que',
     this.filterLessThan = 'Menor que',
     this.filterLessThanOrEqualTo = 'Menor ou igual que',
+    this.filterIsEmpty = 'Está vazio',
+    this.filterIsNotEmpty = 'Não está vazio',
+    this.filterRegex = 'Expressão regular',
     // Date popup
     this.sunday = 'Dom',
     this.monday = 'Seg',
@@ -2510,12 +2577,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Todas las columnas',
     this.filterContains = 'Contenga',
     this.filterEquals = 'Igual',
+    this.filterNotEquals = 'Distinto',
+    this.filterDoesNotContain = 'No contenga',
     this.filterStartsWith = 'Empieza con',
     this.filterEndsWith = 'Termina con',
     this.filterGreaterThan = 'Más grande que',
     this.filterGreaterThanOrEqualTo = 'Más grande o igual que',
     this.filterLessThan = 'Más pequeño que',
     this.filterLessThanOrEqualTo = 'Más pequeño o igual que',
+    this.filterIsEmpty = 'Está vacío',
+    this.filterIsNotEmpty = 'No está vacío',
+    this.filterRegex = 'Expresión regular',
     // Date popup
     this.sunday = 'Dom',
     this.monday = 'Lu',
@@ -2577,12 +2649,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'تمام ستون ها',
     this.filterContains = 'شامل',
     this.filterEquals = 'برابر',
+    this.filterNotEquals = 'برابر نیست',
+    this.filterDoesNotContain = 'شامل نیست',
     this.filterStartsWith = 'شروع با',
     this.filterEndsWith = 'خاتمه با',
     this.filterGreaterThan = 'بزرگتر از',
     this.filterGreaterThanOrEqualTo = 'بزرگتر مساوی از',
     this.filterLessThan = 'کمتر از',
     this.filterLessThanOrEqualTo = 'کمتر مساوی از',
+    this.filterIsEmpty = 'خالی است',
+    this.filterIsNotEmpty = 'خالی نیست',
+    this.filterRegex = 'عبارت باقاعده',
     // Date popup
     this.sunday = 'ی',
     this.monday = 'د',
@@ -2645,12 +2722,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'كل الأعمدة',
     this.filterContains = 'يحتوي',
     this.filterEquals = 'يساوي',
+    this.filterNotEquals = 'لا يساوي',
+    this.filterDoesNotContain = 'لا يحتوي',
     this.filterStartsWith = 'يبدأ بـ',
     this.filterEndsWith = 'ينتهي بـ',
     this.filterGreaterThan = 'أكبر من',
     this.filterGreaterThanOrEqualTo = 'أكبر من أو يساوي',
     this.filterLessThan = 'اصغر من',
     this.filterLessThanOrEqualTo = 'أصغر من أو يساوي',
+    this.filterIsEmpty = 'فارغ',
+    this.filterIsNotEmpty = 'ليس فارغاً',
+    this.filterRegex = 'تعبير نمطي',
     // Date popup
     this.sunday = 'أح',
     this.monday = 'إث',
@@ -2711,12 +2793,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Alle kolonner',
     this.filterContains = 'Inneholder',
     this.filterEquals = 'Er lik',
+    this.filterNotEquals = 'Er ikke lik',
+    this.filterDoesNotContain = 'Inneholder ikke',
     this.filterStartsWith = 'Starter men',
     this.filterEndsWith = 'Ender med',
     this.filterGreaterThan = 'Større enn',
     this.filterGreaterThanOrEqualTo = 'Større enn eller lik',
     this.filterLessThan = 'Mindre enn',
     this.filterLessThanOrEqualTo = 'Mindre enn eller lik',
+    this.filterIsEmpty = 'Er tom',
+    this.filterIsNotEmpty = 'Er ikke tom',
+    this.filterRegex = 'Regulært uttrykk',
     // Date popup
     this.sunday = 'Søn',
     this.monday = 'Man',
@@ -2778,12 +2865,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Alle Spalten',
     this.filterContains = 'Beinhaltet',
     this.filterEquals = 'Ist gleich',
+    this.filterNotEquals = 'Ist ungleich',
+    this.filterDoesNotContain = 'Beinhaltet nicht',
     this.filterStartsWith = 'Started mit',
     this.filterEndsWith = 'Endet mit',
     this.filterGreaterThan = 'Größer als',
     this.filterGreaterThanOrEqualTo = 'Größer als oder gleich',
     this.filterLessThan = 'Kleiner als',
     this.filterLessThanOrEqualTo = 'Kleiner als oder gleich',
+    this.filterIsEmpty = 'Ist leer',
+    this.filterIsNotEmpty = 'Ist nicht leer',
+    this.filterRegex = 'Regulärer Ausdruck',
     // Date popup
     this.sunday = 'So',
     this.monday = 'Mo',
@@ -2848,12 +2940,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Tüm sütunlar',
     this.filterContains = 'İçerir',
     this.filterEquals = 'Eşittir',
+    this.filterNotEquals = 'Eşit değildir',
+    this.filterDoesNotContain = 'İçermez',
     this.filterStartsWith = 'Başlar',
     this.filterEndsWith = 'Biter',
     this.filterGreaterThan = 'Büyüktür',
     this.filterGreaterThanOrEqualTo = 'Büyük veya eşittir',
     this.filterLessThan = 'Küçüktür',
     this.filterLessThanOrEqualTo = 'Küçük veya eşittir',
+    this.filterIsEmpty = 'Boş',
+    this.filterIsNotEmpty = 'Boş değil',
+    this.filterRegex = 'Düzenli ifade',
     // Date popup
     this.sunday = 'Paz',
     this.monday = 'Pzt',
@@ -2915,12 +3012,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = '全列',
     this.filterContains = '含む',
     this.filterEquals = '等しい',
+    this.filterNotEquals = '等しくない',
+    this.filterDoesNotContain = '含まない',
     this.filterStartsWith = '指定の値で始まる',
     this.filterEndsWith = '指定の値で終わる',
     this.filterGreaterThan = 'より大きい',
     this.filterGreaterThanOrEqualTo = '以上',
     this.filterLessThan = '未満',
     this.filterLessThanOrEqualTo = '以下',
+    this.filterIsEmpty = '空である',
+    this.filterIsNotEmpty = '空ではない',
+    this.filterRegex = '正規表現',
     // Date popup
     this.sunday = '日',
     this.monday = '月',
@@ -2981,12 +3083,17 @@ class TrinaGridLocaleText {
     this.filterAllColumns = 'Minden oszlop',
     this.filterContains = 'Tartalmazza',
     this.filterEquals = 'Egyenlő',
+    this.filterNotEquals = 'Nem egyenlő',
+    this.filterDoesNotContain = 'Nem tartalmazza',
     this.filterStartsWith = 'Ezzel kezdődik',
     this.filterEndsWith = 'Ezzel végződik',
     this.filterGreaterThan = 'Nagyobb mint',
     this.filterGreaterThanOrEqualTo = 'Nagyobb vagy egyenlő',
     this.filterLessThan = 'Kisebb mint',
     this.filterLessThanOrEqualTo = 'Kisebb vagy egyenlő',
+    this.filterIsEmpty = 'Üres',
+    this.filterIsNotEmpty = 'Nem üres',
+    this.filterRegex = 'Rendszeres kifejezés',
     // Date popup
     this.sunday = 'Va',
     this.monday = 'Hé',
@@ -3048,12 +3155,17 @@ class TrinaGridLocaleText {
             filterAllColumns == other.filterAllColumns &&
             filterContains == other.filterContains &&
             filterEquals == other.filterEquals &&
+            filterNotEquals == other.filterNotEquals &&
+            filterDoesNotContain == other.filterDoesNotContain &&
             filterStartsWith == other.filterStartsWith &&
             filterEndsWith == other.filterEndsWith &&
             filterGreaterThan == other.filterGreaterThan &&
             filterGreaterThanOrEqualTo == other.filterGreaterThanOrEqualTo &&
             filterLessThan == other.filterLessThan &&
             filterLessThanOrEqualTo == other.filterLessThanOrEqualTo &&
+            filterIsEmpty == other.filterIsEmpty &&
+            filterIsNotEmpty == other.filterIsNotEmpty &&
+            filterRegex == other.filterRegex &&
             sunday == other.sunday &&
             monday == other.monday &&
             tuesday == other.tuesday &&
@@ -3107,12 +3219,17 @@ class TrinaGridLocaleText {
     filterAllColumns,
     filterContains,
     filterEquals,
+    filterNotEquals,
+    filterDoesNotContain,
     filterStartsWith,
     filterEndsWith,
     filterGreaterThan,
     filterGreaterThanOrEqualTo,
     filterLessThan,
     filterLessThanOrEqualTo,
+    filterIsEmpty,
+    filterIsNotEmpty,
+    filterRegex,
     sunday,
     monday,
     tuesday,

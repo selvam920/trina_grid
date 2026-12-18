@@ -106,6 +106,8 @@ class TrinaGrid extends TrinaStatefulWidget {
     super.key,
     required this.columns,
     required this.rows,
+    this.initialVerticalScrollOffset,
+    this.initialHorizontalScrollOffset,
     this.rowsCacheExtent,
     this.rowWrapper,
     this.editCellRenderer,
@@ -207,6 +209,22 @@ class TrinaGrid extends TrinaStatefulWidget {
   /// {@endtemplate}
   final List<TrinaRow> rows;
 
+  /// The initial vertical scroll offset, in logical pixels.
+  ///
+  /// The offset is applied when the grid is first created, so the first frame
+  /// already shows the rows at that position. Useful to restore the scroll
+  /// position when the grid is rebuilt. An offset past the end of the content
+  /// settles back to the end. Defaults to `0.0`.
+  final double? initialVerticalScrollOffset;
+
+  /// The initial horizontal scroll offset, in logical pixels.
+  ///
+  /// The offset is applied when the grid is first created, so the first frame
+  /// already shows the columns at that position. Useful to restore the scroll
+  /// position when the grid is rebuilt. An offset past the end of the content
+  /// settles back to the end. Defaults to `0.0`.
+  final double? initialHorizontalScrollOffset;
+
   /// {@template trina_grid_property_columnGroups}
   /// [columnGroups] can be expressed in UI by grouping columns.
   /// {@endtemplate}
@@ -239,14 +257,15 @@ class TrinaGrid extends TrinaStatefulWidget {
   final TrinaOnChangedEventCallback? onChanged;
 
   /// {@template trina_grid_property_onSelected}
-  /// [onSelected] can receive a response only if [TrinaGrid.mode] is set to [TrinaGridMode.select] .
+  /// Called when rows are selected. It fires in these modes:
   ///
-  /// When a row is tapped or the Enter key is pressed, the row information can be returned.
-  /// When [TrinaGrid] is used for row selection, you can use [TrinaGridMode.select] .
-  /// Basically, in [TrinaGridMode.select], the [onLoaded] callback works
-  /// when the current selected row is tapped or the Enter key is pressed.
-  /// This will require a double tap if no row is selected.
-  /// In [TrinaGridMode.selectWithOneTap], the [onLoaded] callback works when the unselected row is tapped once.
+  /// - [TrinaGridMode.select]: when the current row is tapped or the Enter
+  ///   key is pressed, so a row that is not current needs two taps.
+  /// - [TrinaGridMode.selectWithOneTap]: when a row is tapped once.
+  /// - [TrinaGridMode.multiSelect]: when rows are selected or unselected,
+  ///   with every selected row in [TrinaGridOnSelectedEvent.selectedRows].
+  /// - [TrinaGridMode.normal] with [TrinaGridSelectingMode.row]: when a row
+  ///   is tapped, or selected with a long press or Shift/Ctrl click.
   /// {@endtemplate}
   final TrinaOnSelectedEventCallback? onSelected;
 
@@ -943,6 +962,35 @@ class TrinaGridState extends TrinaStateWithChange<TrinaGrid> {
     }
   }
 
+  void _handleGridFocusChange(bool hasFocus) {
+    // Focus entered the grid on a column filter field. setKeepFocus(true)
+    // would move the focus to the grid node and take it away from the filter
+    // that was just tapped, so the user had to tap it a second time (#437).
+    if (hasFocus && _isColumnFilterFocused()) {
+      return;
+    }
+
+    _stateManager.setKeepFocus(hasFocus);
+  }
+
+  bool _isColumnFilterFocused() {
+    final FocusNode? primaryFocus = FocusManager.instance.primaryFocus;
+
+    if (primaryFocus == null) {
+      return false;
+    }
+
+    // A builder filter may focus its own node instead of the provided one, so
+    // the descendants of the filter node count as well.
+    return _stateManager.refColumns.any((column) {
+      final filterFocusNode = column.filterFocusNode;
+
+      return filterFocusNode != null &&
+          (primaryFocus == filterFocusNode ||
+              primaryFocus.ancestors.contains(filterFocusNode));
+    });
+  }
+
   KeyEventResult _handleGridFocusOnKey(FocusNode focusNode, KeyEvent event) {
     // Get the current primary focus
     final FocusNode? primaryFocus = FocusManager.instance.primaryFocus;
@@ -1068,6 +1116,10 @@ class TrinaGridState extends TrinaStateWithChange<TrinaGrid> {
 
   @override
   Widget build(BuildContext context) {
+    // Set before setLayout below, which can fit the columns to their content
+    // and so has to measure text at the scale the cells are drawn with.
+    _stateManager.setTextScaler(MediaQuery.textScalerOf(context));
+
     Widget body = LayoutBuilder(
       builder: (c, size) {
         _stateManager.setLayout(size);
@@ -1094,10 +1146,23 @@ class TrinaGridState extends TrinaStateWithChange<TrinaGrid> {
             Directionality.of(context),
           ),
           children: [
+            /// Fill behind the whole column header. Painted first, so the
+            /// columns, groups and filters draw on top of it.
+            if (style.columnBackgroundColor != null)
+              LayoutId(
+                id: _StackName.columnsBackground,
+                child: ColoredBox(color: style.columnBackgroundColor!),
+              ),
+
             /// Body columns and rows.
             LayoutId(
               id: _StackName.bodyRows,
-              child: TrinaBodyRows(_stateManager),
+              child: TrinaBodyRows(
+                _stateManager,
+                initialVerticalScrollOffset: widget.initialVerticalScrollOffset,
+                initialHorizontalScrollOffset:
+                    widget.initialHorizontalScrollOffset,
+              ),
             ),
             LayoutId(
               id: _StackName.bodyColumns,
@@ -1264,10 +1329,24 @@ class TrinaGridState extends TrinaStateWithChange<TrinaGrid> {
 
     // The record sidebar stays inside the grid's FocusScope: its reused cell
     // editors rely on the grid's keepFocus mechanics.
-    return FocusScope(
-      onFocusChange: _stateManager.setKeepFocus,
+    final Widget scope = FocusScope(
+      onFocusChange: _handleGridFocusChange,
       onKeyEvent: _handleGridFocusOnKey,
       child: _wrapWithSidebar(grid),
+    );
+
+    // The cell editors and the filter row are Material widgets and assert a
+    // Material ancestor. Provide one when the host has none, e.g. an app on
+    // the standalone material_ui package, whose Material is a different type
+    // (#423). It keeps the ambient text style, so nothing changes visually.
+    if (Material.maybeOf(context) != null) {
+      return scope;
+    }
+
+    return Material(
+      type: MaterialType.transparency,
+      textStyle: DefaultTextStyle.of(context).style,
+      child: scope,
     );
   }
 
@@ -1527,6 +1606,20 @@ class TrinaGridLayoutDelegate extends MultiChildLayoutDelegate {
       positionChild(_StackName.bodyColumns, Offset(posX, columnsTopOffset));
 
       bodyRowsTopOffset += s.height;
+
+      // Span the full width, so the band reserved for the vertical scrollbar
+      // and any space after the last column are filled too.
+      if (hasChild(_StackName.columnsBackground)) {
+        layoutChild(
+          _StackName.columnsBackground,
+          BoxConstraints.tight(Size(size.width, s.height)),
+        );
+
+        positionChild(
+          _StackName.columnsBackground,
+          Offset(0, columnsTopOffset),
+        );
+      }
     }
 
     if (hasChild(_StackName.bodyColumnFooters)) {
@@ -1909,6 +2002,7 @@ class TrinaOptional<T> {
 }
 
 enum _StackName {
+  columnsBackground,
   header,
   headerDivider,
   leftFrozenColumns,
