@@ -223,4 +223,56 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'the current row keeps activatedTextColor on focus loss only when '
+    'unfocusedSelectionColor paints it, the cell being typed in too',
+    (tester) async {
+      Color? textAt(int index) => tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(TrinaBaseCell).at(index),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .style
+          .color;
+      Color? plainAt(int index) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(TrinaBaseCell).at(index),
+              matching: find.byType(Text),
+            ),
+          )
+          .style
+          ?.color;
+
+      for (final fill in [const Color(0xFF8E44AD), null]) {
+        await tester.pumpWidget(const SizedBox());
+        final sm = await pumpGrid(tester, unfocusedSelectionColor: fill);
+        final active = sm.style.activatedTextColor;
+        final plain = sm.style.cellTextStyle.color;
+        sm.setConfiguration(
+          sm.configuration.copyWith(
+            style: sm.style.copyWith(activatedTextColor: Colors.white),
+          ),
+        );
+        expect(active, isNot(Colors.white));
+
+        await tester.tap(find.byType(TrinaBaseCell).first);
+        await tester.pumpAndSettle();
+        sm.setEditing(true);
+        await tester.pumpAndSettle();
+        expect(textAt(0), plain, reason: 'typing, on the edit fill');
+        expect(plainAt(1), Colors.white);
+
+        sm.setKeepFocus(false);
+        await tester.pumpAndSettle();
+        final expected = fill == null ? plain : Colors.white;
+        expect(textAt(0), expected);
+        expect(plainAt(1), expected);
+        expect(plainAt(4), plain, reason: 'another row');
+      }
+    },
+  );
 }

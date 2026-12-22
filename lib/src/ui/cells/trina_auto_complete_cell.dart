@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:trina_grid/src/ui/cells/cell_text_style_resolver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -952,30 +953,34 @@ class _TrinaAutoCompleteCellState<T> extends State<TrinaAutoCompleteCell<T>> {
 
     Widget textField = Container(
       alignment: Alignment.center,
-      child: TextField(
-        focusNode: cellFocus,
-        controller: _textController,
-        readOnly: widget.column.checkReadOnly(widget.row, widget.cell),
-
-        onEditingComplete: _handleOnComplete,
-        onSubmitted: (_) => _handleOnComplete(),
-        onTap: _handleOnTap,
+      child: TrinaEditCellTextStyle(
+        stateManager: widget.stateManager,
         style: widget.stateManager.configuration.style.cellTextStyle,
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-          isDense: true,
+        builder: (style) => TextField(
+          focusNode: cellFocus,
+          controller: _textController,
+          readOnly: widget.column.checkReadOnly(widget.row, widget.cell),
+
+          onEditingComplete: _handleOnComplete,
+          onSubmitted: (_) => _handleOnComplete(),
+          onTap: _handleOnTap,
+          style: style,
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            contentPadding: EdgeInsets.zero,
+            isDense: true,
+          ),
+          maxLines: 1,
+          textAlignVertical: TextAlignVertical.center,
+          textAlign: widget.column.textAlign.value,
+          onChanged: (value) {
+            if (widget.onScan != null) {
+              _holdForScan();
+            } else {
+              _filterOptions();
+            }
+          },
         ),
-        maxLines: 1,
-        textAlignVertical: TextAlignVertical.center,
-        textAlign: widget.column.textAlign.value,
-        onChanged: (value) {
-          if (widget.onScan != null) {
-            _holdForScan();
-          } else {
-            _filterOptions();
-          }
-        },
       ),
     );
 

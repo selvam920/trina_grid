@@ -51,3 +51,42 @@ TextStyle resolveCellTextStyle({
 
   return base.merge(rowStyle).merge(cellStyle);
 }
+
+/// Builds an edit-mode cell's field with the text colour that fits its fill.
+///
+/// While the grid has focus the cell is painted in the edit colours and
+/// [style] stands. Once focus leaves, the cell is painted in
+/// [TrinaGridStyleConfig.unfocusedSelectionColor] when that is set, like the
+/// rest of the row, so the text takes `activatedTextColor` as the row's does.
+class TrinaEditCellTextStyle extends StatelessWidget {
+  const TrinaEditCellTextStyle({
+    required this.stateManager,
+    required this.style,
+    required this.builder,
+    super.key,
+  });
+
+  final TrinaGridStateManager stateManager;
+
+  final TextStyle style;
+
+  final Widget Function(TextStyle style) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(
+      stream: stateManager.streamNotifier,
+      builder: (context, _) {
+        final config = stateManager.configuration.style;
+        final onSelection =
+            !stateManager.hasFocus &&
+            (config.unfocusedSelectionColor?.a ?? 0) > 0;
+        return builder(
+          onSelection
+              ? style.copyWith(color: config.activatedTextColor)
+              : style,
+        );
+      },
+    );
+  }
+}

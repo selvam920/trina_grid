@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:trina_grid/src/ui/cells/cell_text_style_resolver.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -497,25 +498,32 @@ class _TrinaDropdownCellState<T> extends State<TrinaDropdownCell<T>> {
       link: _layerLink,
       child: Container(
         alignment: Alignment.center,
-        child: TextField(
-          focusNode: cellFocus,
-          controller: _textController,
-          readOnly: true,
-          onTap: () {
-            widget.stateManager.setKeepFocus(true);
-            _showOverlay();
-          },
+        child: TrinaEditCellTextStyle(
+          stateManager: widget.stateManager,
           style: widget.stateManager.configuration.style.cellTextStyle,
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-            isDense: true,
-            suffixIcon: Icon(Icons.arrow_drop_down),
-            suffixIconConstraints: BoxConstraints(minWidth: 24, minHeight: 24),
+          builder: (style) => TextField(
+            focusNode: cellFocus,
+            controller: _textController,
+            readOnly: true,
+            onTap: () {
+              widget.stateManager.setKeepFocus(true);
+              _showOverlay();
+            },
+            style: style,
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              isDense: true,
+              suffixIcon: Icon(Icons.arrow_drop_down),
+              suffixIconConstraints: BoxConstraints(
+                minWidth: 24,
+                minHeight: 24,
+              ),
+            ),
+            maxLines: 1,
+            textAlignVertical: TextAlignVertical.center,
+            textAlign: widget.column.textAlign.value,
           ),
-          maxLines: 1,
-          textAlignVertical: TextAlignVertical.center,
-          textAlign: widget.column.textAlign.value,
         ),
       ),
     );

@@ -295,40 +295,43 @@ mixin TextCellState<T extends TextCell> on State<T> implements TextFieldProps {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.stateManager.keepFocus &&
-        FocusScope.of(context).hasFocus) {
+    if (widget.stateManager.keepFocus && FocusScope.of(context).hasFocus) {
       cellFocus.requestFocus();
     }
 
     Widget w = Container(
       alignment: Alignment.center,
-      child: TextField(
-        focusNode: cellFocus,
-        controller: _textController,
-        readOnly: _readOnly,
-        onChanged: _handleOnChanged,
-        onEditingComplete: _handleOnComplete,
-        onSubmitted: (_) => _handleOnComplete(),
-        onTap: _handleOnTap,
+      child: TrinaEditCellTextStyle(
+        stateManager: widget.stateManager,
         style: resolveCellTextStyle(
           stateManager: widget.stateManager,
           row: widget.row,
           cell: widget.cell,
           column: widget.column,
         ),
-        textAlignVertical: TextAlignVertical.center,
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-          isDense: true,
+        builder: (style) => TextField(
+          focusNode: cellFocus,
+          controller: _textController,
+          readOnly: _readOnly,
+          onChanged: _handleOnChanged,
+          onEditingComplete: _handleOnComplete,
+          onSubmitted: (_) => _handleOnComplete(),
+          onTap: _handleOnTap,
+          style: style,
+          textAlignVertical: TextAlignVertical.center,
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            contentPadding: EdgeInsets.zero,
+            isDense: true,
+          ),
+          maxLines: 1,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          textAlign: widget.column.textAlign.resolve(
+            widget.stateManager.textDirection,
+          ),
+          textDirection: widget.column.textDirection,
         ),
-        maxLines: 1,
-        keyboardType: keyboardType,
-        inputFormatters: inputFormatters,
-        textAlign: widget.column.textAlign.resolve(
-          widget.stateManager.textDirection,
-        ),
-        textDirection: widget.column.textDirection,
       ),
     );
 

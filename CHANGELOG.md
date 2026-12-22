@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+* Fix: The current row's text keeps `activatedTextColor` when the grid loses focus and `unfocusedSelectionColor` still paints the row. The fill stayed but the text went back to the normal colour, dark on dark. A text, autocomplete or dropdown cell left in edit mode follows it too. @selvam920
 * Feature: `TrinaColumnType.autoComplete` takes `scanEndsOnPause` for scanners that send no Enter or Tab. With `onScan` set and it returning true, a run of keys at scanner speed is handed to `onScan` once the keys stop, instead of being searched. @selvam920
 * Feature: `TrinaColumnType.autoComplete` takes `onScan` and `scanGapMs` for hardware barcode scanners. Keys that arrive at scanner speed (at least three characters, on average no more than `scanGapMs` apart, 50 by default) and end with the scanner's Enter or Tab hand the typed code to `onScan` instead of searching: `fetchItems` is not called, no list opens for it, and the cell goes back to its value. With `onScan` set, typing by hand searches once it pauses (`max(100, 2 x scanGapMs)` ms) instead of on every key. Without `onScan` nothing changes. @selvam920
 * Fix: Enter in an autocomplete cell while its list is still loading no longer throws a `RangeError`. The list marked its first row selected before any results arrived, and Enter tried to pick that row from the empty list. Now the list stays and fills in, and the next Enter picks from it. @selvam920

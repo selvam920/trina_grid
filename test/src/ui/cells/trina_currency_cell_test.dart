@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:trina_grid/trina_grid.dart';
 import 'package:trina_grid/src/ui/ui.dart';
 
@@ -28,6 +29,9 @@ void main() {
       RowHelper.resolveRowTotalHeight(stateManager.configuration.style),
     );
     when(stateManager.localeText).thenReturn(const TrinaGridLocaleText());
+    when(
+      stateManager.streamNotifier,
+    ).thenAnswer((_) => PublishSubject<TrinaNotifierEvent>());
     when(stateManager.keepFocus).thenReturn(true);
     when(stateManager.hasFocus).thenReturn(true);
     when(stateManager.isEditing).thenReturn(true);

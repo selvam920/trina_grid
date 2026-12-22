@@ -123,12 +123,14 @@ class _TrinaDefaultCellState extends TrinaStateWithChange<TrinaDefaultCell> {
     // The cell text switches to activatedTextColor only where the row is
     // actually painted in activatedColor (see TrinaBaseRow._getBoxDecoration).
     // A checked row is painted in rowCheckedColor -- a light tint by default
-    // -- so counting it here drew white text on a pale fill.
+    // -- so counting it here drew white text on a pale fill. Without focus
+    // the current row keeps a fill only when unfocusedSelectionColor is set.
     _isCurrentRow = update<bool>(
       _isCurrentRow,
       (stateManager.isSelectedCell(widget.cell, widget.column, widget.rowIdx) ||
           (stateManager.currentRowIdx == widget.rowIdx &&
-              stateManager.hasFocus)),
+              (stateManager.hasFocus ||
+                  (stateManager.style.unfocusedSelectionColor?.a ?? 0) > 0))),
     );
 
     _text = update<String>(
